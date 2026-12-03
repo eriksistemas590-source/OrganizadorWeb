@@ -6,6 +6,7 @@ let jobs = [];
 let tasks = [];
 let currentFilter = 'ALL';
 let highlightedTaskId = null;
+let highlightedTaskIds = new Set();
 let prevColumnCounts = { pendiente: 0, proceso: 0, finalizado: 0 };
 
 // Referencias Login & Registro
@@ -450,7 +451,7 @@ menuToggleBtn.addEventListener('click', () => toggleMenu());
 
 // ================= AVISOS Y MODALES =================
 
-function showToast(message, type = 'info') {
+function showToast(message, type = 'info', undoConfig = null) {
   const iconMap = {
     success: 'bi-check-circle-fill',
     error: 'bi-exclamation-triangle-fill',
@@ -459,14 +460,44 @@ function showToast(message, type = 'info') {
 
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
-  toast.innerHTML = `<i class="bi ${iconMap[type] || iconMap.info}"></i> <span>${message}</span>`;
-  toastContainer.appendChild(toast);
 
-  setTimeout(() => {
+  const icon = document.createElement('i');
+  icon.className = `bi ${iconMap[type] || iconMap.info}`;
+
+  const textSpan = document.createElement('span');
+  textSpan.textContent = message;
+
+  toast.appendChild(icon);
+  toast.appendChild(textSpan);
+
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
     toast.style.opacity = '0';
-    toast.style.transition = 'opacity 0.3s ease';
-    setTimeout(() => toast.remove(), 300);
-  }, 3000);
+    toast.style.transition = 'opacity 0.25s ease';
+    setTimeout(() => toast.remove(), 250);
+  };
+
+  const duration = undoConfig && typeof undoConfig.onUndo === 'function' ? 5200 : 3000;
+  const timer = setTimeout(dismiss, duration);
+
+  if (undoConfig && typeof undoConfig.onUndo === 'function') {
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'toast-undo-btn';
+    undoBtn.textContent = undoConfig.label || 'Deshacer';
+    undoBtn.onclick = async (e) => {
+      e.stopPropagation();
+      clearTimeout(timer);
+      undoBtn.disabled = true;
+      await undoConfig.onUndo();
+      dismiss();
+    };
+    toast.appendChild(undoBtn);
+  }
+
+  toastContainer.appendChild(toast);
 }
 
 function openModal({ title, message, showInput = false, defaultValue = '', confirmText = 'Aceptar', isDanger = false }) {
@@ -822,7 +853,38 @@ async function moveTask(id, newStatus) {
   }
 }
 
+async function restoreTasksToRemote(restoredList) {
+  if (!Array.isArray(restoredList) || restoredList.length === 0) return;
+
+  const existingIds = new Set(tasks.map(t => Number(t.id)));
+  const toAdd = restoredList.filter(t => !existingIds.has(Number(t.id)));
+  if (toAdd.length === 0) return;
+
+  tasks = [...tasks, ...toAdd];
+  highlightedTaskIds = new Set(toAdd.map(t => Number(t.id)));
+  saveUserCache();
+  renderTasks();
+  hapticTick(12);
+  setSyncStatus('syncing', 'Restaurando...');
+
+  try {
+    await apiRequest({
+      action: 'restoreTasks',
+      usuario: currentUser.usuario,
+      tasks: toAdd
+    });
+    setSyncStatus('saved', 'Guardado');
+    showToast('Pendiente restaurado', 'success');
+  } catch (err) {
+    setSyncStatus('offline', navigator.onLine ? 'Error al restaurar' : 'Sin conexión');
+    showToast(err.message, 'error');
+  }
+}
+
 async function deleteTask(id) {
+  const backupTask = tasks.find(t => Number(t.id) === Number(id));
+  if (!backupTask) return;
+
   const confirmDelete = await openModal({
     title: 'Eliminar pendiente',
     message: '¿Deseas eliminar este pendiente de la lista?',
@@ -832,6 +894,7 @@ async function deleteTask(id) {
 
   if (!confirmDelete) return;
 
+  const snapshot = { ...backupTask };
   setSyncStatus('syncing', 'Sincronizando...');
   try {
     await apiRequest({
@@ -839,11 +902,14 @@ async function deleteTask(id) {
       usuario: currentUser.usuario,
       id
     });
-    tasks = tasks.filter(t => t.id !== id);
+    tasks = tasks.filter(t => Number(t.id) !== Number(id));
     saveUserCache();
     renderTasks();
     setSyncStatus('saved', 'Guardado');
-    showToast('Pendiente eliminado', 'info');
+    showToast('Pendiente eliminado', 'info', {
+      label: 'Deshacer',
+      onUndo: () => restoreTasksToRemote([snapshot])
+    });
   } catch (err) {
     setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
     showToast(err.message, 'error');
@@ -867,6 +933,7 @@ if (clearFinishedBtn) {
 
     if (!confirmed) return;
 
+    const snapshotList = targets.map(t => ({ ...t }));
     const targetIds = targets.map(t => t.id);
     setSyncStatus('syncing', 'Sincronizando...');
     setButtonBusy(clearFinishedBtn, true, '<i class="bi bi-arrow-repeat bi-spin"></i> <span>Limpiando...</span>');
@@ -882,7 +949,10 @@ if (clearFinishedBtn) {
       renderTasks();
       hapticTick(14);
       setSyncStatus('saved', 'Guardado');
-      showToast(`${targetIds.length} pendiente(s) limpiados`, 'info');
+      showToast(`${targetIds.length} pendiente(s) limpiados`, 'info', {
+        label: 'Deshacer',
+        onUndo: () => restoreTasksToRemote(snapshotList)
+      });
     } catch (err) {
       setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
       showToast(err.message, 'error');
@@ -934,7 +1004,7 @@ function renderTasks() {
     counts[colKey] += 1;
 
     const starsLevel = normalizeStars(task.stars);
-    const isHighlighted = highlightedTaskId === task.id;
+    const isHighlighted = highlightedTaskId === task.id || highlightedTaskIds.has(Number(task.id));
     const card = document.createElement('div');
     card.className = `card ${task.type.toLowerCase()} stars-${starsLevel} card-enter${isHighlighted ? ' card-highlight' : ''}`;
     card.style.setProperty('--card-index', String(cardIndex));
@@ -987,9 +1057,8 @@ function renderTasks() {
     lists[colKey].appendChild(card);
   });
 
-  if (highlightedTaskId !== null) {
-    highlightedTaskId = null;
-  }
+  highlightedTaskId = null;
+  highlightedTaskIds.clear();
 
   updateColumnCounters(counts);
 

@@ -1218,3 +1218,49 @@ button.is-busy {
   display: inline-block;
   animation: spinIcon 0.75s linear infinite;
 }
+
+/* Botón Deshacer dentro de notificaciones toast */
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toast-undo-btn {
+  margin-left: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.18);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.toast-undo-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.toast-undo-btn:active {
+  transform: scale(0.95);
+}
+
+/* Respetar reducción de movimiento del sistema */
+@media (prefers-reduced-motion: reduce) {
+  .card.card-enter,
+  .card.card-highlight,
+  .col-count.bump,
+  .bi-spin {
+    animation: none !important;
+  }
+
+  .accordion-body,
+  .accordion-chevron,
+  .btn-clear-finished,
+  .col-count,
+  .toast {
+    transition: none !important;
+  }
+}
