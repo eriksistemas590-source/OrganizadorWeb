@@ -5,6 +5,8 @@ let currentUser = JSON.parse(sessionStorage.getItem('currentUser')) || null;
 let jobs = [];
 let tasks = [];
 let currentFilter = 'ALL';
+let highlightedTaskId = null;
+let prevColumnCounts = { pendiente: 0, proceso: 0, finalizado: 0 };
 
 // Referencias Login & Registro
 const loginScreen = document.getElementById('loginScreen');
@@ -28,6 +30,7 @@ const profilePill = document.getElementById('profilePill');
 const logoutBtn = document.getElementById('logoutBtn');
 const syncStatusBar = document.getElementById('syncStatusBar');
 const syncStatusText = document.getElementById('syncStatusText');
+const clearFinishedBtn = document.getElementById('clearFinishedBtn');
 
 // Referencias Menú, Acordeones & Controles
 const menuToggleBtn = document.getElementById('menuToggleBtn');
@@ -45,6 +48,7 @@ const jobTabs = document.getElementById('jobTabs');
 const taskJobSelect = document.getElementById('taskJobSelect');
 const taskTitle = document.getElementById('taskTitle');
 const taskType = document.getElementById('taskType');
+const taskStars = document.getElementById('taskStars');
 const taskAmount = document.getElementById('taskAmount');
 const addTaskBtn = document.getElementById('addTaskBtn');
 
@@ -57,7 +61,62 @@ const modalCancelBtn = document.getElementById('modalCancelBtn');
 const modalConfirmBtn = document.getElementById('modalConfirmBtn');
 const toastContainer = document.getElementById('toastContainer');
 
-// ================= CACHÉ LOCAL Y ESTADO DE SINCRONIZACIÓN =================
+// ================= RETROALIMENTACIÓN HÁPTICA, CARGA Y CACHÉ =================
+
+function hapticTick(ms = 12) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch (err) {
+    // Ignorar en navegadores o dispositivos sin soporte
+  }
+}
+
+function setButtonBusy(btn, busy, loadingHtml = '') {
+  if (!btn) return;
+  if (busy) {
+    if (!btn.dataset.originalHtml) {
+      btn.dataset.originalHtml = btn.innerHTML;
+    }
+    btn.disabled = true;
+    btn.classList.add('is-busy');
+    if (loadingHtml) {
+      btn.innerHTML = loadingHtml;
+    }
+  } else {
+    btn.disabled = false;
+    btn.classList.remove('is-busy');
+    if (btn.dataset.originalHtml) {
+      btn.innerHTML = btn.dataset.originalHtml;
+      delete btn.dataset.originalHtml;
+    }
+  }
+}
+
+function getTaskAgeBadge(task) {
+  if (!task || task.status === 'finalizado') return '';
+  const createdMs = Number(task.id);
+  if (!Number.isFinite(createdMs) || createdMs <= 0) return '';
+
+  const diffMs = Math.max(0, Date.now() - createdMs);
+  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+  let label = 'Hoy';
+  let toneClass = '';
+
+  if (days === 1) {
+    label = 'Ayer';
+  } else if (days >= 2 && days <= 4) {
+    label = `Hace ${days} días`;
+    toneClass = ' is-stale';
+  } else if (days >= 5) {
+    label = `Hace ${days} días`;
+    toneClass = ' is-old';
+  }
+
+  return `<div class="card-age${toneClass}"><i class="bi bi-clock-history"></i> <span>${label}</span></div>`;
+}
 
 function getUserCacheKey(usuario) {
   return `${CACHE_PREFIX}${String(usuario || 'default').toLowerCase()}`;
@@ -198,8 +257,7 @@ loginForm.addEventListener('submit', async (e) => {
     return showToast('Ingresa usuario y contraseña', 'error');
   }
 
-  loginSubmitBtn.disabled = true;
-  loginSubmitBtn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Validando...';
+  setButtonBusy(loginSubmitBtn, true, '<i class="bi bi-arrow-repeat bi-spin"></i> Validando...');
 
   try {
     const data = await apiRequest({
@@ -217,8 +275,7 @@ loginForm.addEventListener('submit', async (e) => {
   } catch (err) {
     showToast(err.message, 'error');
   } finally {
-    loginSubmitBtn.disabled = false;
-    loginSubmitBtn.innerHTML = '<i class="bi bi-box-arrow-in-right"></i> Entrar';
+    setButtonBusy(loginSubmitBtn, false);
   }
 });
 
@@ -232,8 +289,7 @@ registerForm.addEventListener('submit', async (e) => {
     return showToast('Completa usuario y contraseña', 'error');
   }
 
-  registerSubmitBtn.disabled = true;
-  registerSubmitBtn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Registrando...';
+  setButtonBusy(registerSubmitBtn, true, '<i class="bi bi-arrow-repeat bi-spin"></i> Registrando...');
 
   try {
     const data = await apiRequest({
@@ -254,8 +310,7 @@ registerForm.addEventListener('submit', async (e) => {
   } catch (err) {
     showToast(err.message, 'error');
   } finally {
-    registerSubmitBtn.disabled = false;
-    registerSubmitBtn.innerHTML = '<i class="bi bi-person-plus-fill"></i> Crear Cuenta';
+    setButtonBusy(registerSubmitBtn, false);
   }
 });
 
@@ -264,6 +319,7 @@ logoutBtn.addEventListener('click', () => {
   jobs = [];
   tasks = [];
   currentFilter = 'ALL';
+  prevColumnCounts = { pendiente: 0, proceso: 0, finalizado: 0 };
   sessionStorage.removeItem('currentUser');
   resetPasswordVisibility();
   toggleMenu(false);
@@ -359,8 +415,8 @@ function setAccordionState(btn, body, isOpen) {
 }
 
 function resetAccordionsDefault() {
-  setAccordionState(toggleJobsAccordion, jobsAccordionBody, false); // Trabajos oculto por defecto
-  setAccordionState(toggleTaskAccordion, taskAccordionBody, true);  // Agregar pendiente desplegado por defecto
+  setAccordionState(toggleJobsAccordion, jobsAccordionBody, false);
+  setAccordionState(toggleTaskAccordion, taskAccordionBody, true);
 }
 
 toggleJobsAccordion.addEventListener('click', () => {
@@ -544,6 +600,7 @@ addJobBtn.addEventListener('click', async () => {
   if (jobs.includes(name)) return showToast('Ese trabajo ya existe', 'error');
 
   setSyncStatus('syncing', 'Sincronizando...');
+  setButtonBusy(addJobBtn, true, '<i class="bi bi-arrow-repeat bi-spin"></i> Creando...');
   try {
     await apiRequest({
       action: 'addJob',
@@ -555,11 +612,14 @@ addJobBtn.addEventListener('click', async () => {
     saveUserCache();
     renderJobs();
     renderTasks();
+    hapticTick(10);
     setSyncStatus('saved', 'Guardado');
     showToast(`Trabajo "${name}" guardado`, 'success');
   } catch (err) {
     setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
     showToast(err.message, 'error');
+  } finally {
+    setButtonBusy(addJobBtn, false);
   }
 });
 
@@ -634,6 +694,58 @@ async function deleteJob(index) {
   }
 }
 
+// ================= ESTRELLAS DE IMPORTANCIA =================
+
+function normalizeStars(rawStars) {
+  const n = Number(rawStars);
+  if (n === 1 || n === 2 || n === 3) return n;
+  return 2;
+}
+
+function getStarsHtml(taskId, rawStars) {
+  const level = normalizeStars(rawStars);
+  const labels = {
+    1: 'Menos importante (toca para cambiar)',
+    2: 'Medio importante (toca para cambiar)',
+    3: 'Urgente (toca para cambiar)'
+  };
+
+  const icons = [1, 2, 3]
+    .map((n) => `<i class="bi ${n <= level ? 'bi-star-fill star-on' : 'bi-star star-off'}"></i>`)
+    .join('');
+
+  return `<button type="button" class="stars-badge stars-${level}" onclick="cycleTaskStars(${taskId})" title="${labels[level]}" aria-label="${labels[level]}">${icons}</button>`;
+}
+
+async function cycleTaskStars(id) {
+  const task = tasks.find(t => t.id === id);
+  if (!task) return;
+
+  const prevStars = normalizeStars(task.stars);
+  const nextStars = prevStars >= 3 ? 1 : prevStars + 1;
+  task.stars = nextStars;
+  highlightedTaskId = id;
+  hapticTick(12);
+  renderTasks();
+  setSyncStatus('syncing', 'Sincronizando...');
+
+  try {
+    await apiRequest({
+      action: 'updateTaskStars',
+      usuario: currentUser.usuario,
+      id,
+      stars: nextStars
+    });
+    saveUserCache();
+    setSyncStatus('saved', 'Guardado');
+  } catch (err) {
+    task.stars = prevStars;
+    renderTasks();
+    setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
+    showToast(err.message, 'error');
+  }
+}
+
 // ================= CRUD PENDIENTES =================
 
 addTaskBtn.addEventListener('click', async () => {
@@ -646,11 +758,13 @@ addTaskBtn.addEventListener('click', async () => {
     job: taskJobSelect.value,
     title,
     type: taskType.value,
+    stars: taskStars ? normalizeStars(taskStars.value) : 2,
     amount: taskAmount.value ? parseFloat(taskAmount.value) : null,
     status: 'pendiente'
   };
 
   setSyncStatus('syncing', 'Sincronizando...');
+  setButtonBusy(addTaskBtn, true, '<i class="bi bi-arrow-repeat bi-spin"></i> Guardando...');
   try {
     await apiRequest({
       action: 'addTask',
@@ -658,16 +772,21 @@ addTaskBtn.addEventListener('click', async () => {
       task: newTask
     });
     tasks.push(newTask);
+    highlightedTaskId = newTask.id;
     taskTitle.value = '';
     taskAmount.value = '';
+    if (taskStars) taskStars.value = '2';
     saveUserCache();
     renderTasks();
     toggleMenu(false);
+    hapticTick(14);
     setSyncStatus('saved', 'Guardado');
     showToast('Pendiente guardado', 'success');
   } catch (err) {
     setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
     showToast(err.message, 'error');
+  } finally {
+    setButtonBusy(addTaskBtn, false);
   }
 });
 
@@ -677,6 +796,12 @@ async function moveTask(id, newStatus) {
 
   const prevStatus = task.status;
   task.status = newStatus;
+  highlightedTaskId = id;
+  if (newStatus === 'finalizado') {
+    hapticTick(15);
+  } else {
+    hapticTick(10);
+  }
   renderTasks();
   setSyncStatus('syncing', 'Sincronizando...');
 
@@ -725,6 +850,68 @@ async function deleteTask(id) {
   }
 }
 
+if (clearFinishedBtn) {
+  clearFinishedBtn.addEventListener('click', async () => {
+    const targets = tasks.filter(
+      t => t.status === 'finalizado' && (currentFilter === 'ALL' || t.job === currentFilter)
+    );
+    if (targets.length === 0) return;
+
+    const scopeLabel = currentFilter === 'ALL' ? 'todos los trabajos' : `el trabajo "${currentFilter}"`;
+    const confirmed = await openModal({
+      title: 'Limpiar finalizados',
+      message: `¿Borrar ${targets.length} pendiente(s) finalizados de ${scopeLabel}?`,
+      confirmText: 'Limpiar',
+      isDanger: true
+    });
+
+    if (!confirmed) return;
+
+    const targetIds = targets.map(t => t.id);
+    setSyncStatus('syncing', 'Sincronizando...');
+    setButtonBusy(clearFinishedBtn, true, '<i class="bi bi-arrow-repeat bi-spin"></i> <span>Limpiando...</span>');
+    try {
+      await apiRequest({
+        action: 'clearFinishedTasks',
+        usuario: currentUser.usuario,
+        job: currentFilter === 'ALL' ? null : currentFilter,
+        ids: targetIds
+      });
+      tasks = tasks.filter(t => !targetIds.includes(t.id));
+      saveUserCache();
+      renderTasks();
+      hapticTick(14);
+      setSyncStatus('saved', 'Guardado');
+      showToast(`${targetIds.length} pendiente(s) limpiados`, 'info');
+    } catch (err) {
+      setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
+      showToast(err.message, 'error');
+    } finally {
+      setButtonBusy(clearFinishedBtn, false);
+    }
+  });
+}
+
+function updateColumnCounters(counts) {
+  ['pendiente', 'proceso', 'finalizado'].forEach((statusKey) => {
+    const el = document.getElementById(`count-${statusKey}`);
+    if (!el) return;
+    const nextVal = counts[statusKey] || 0;
+    const prevVal = prevColumnCounts[statusKey] || 0;
+    el.textContent = String(nextVal);
+    if (nextVal !== prevVal) {
+      el.classList.remove('bump');
+      void el.offsetWidth;
+      el.classList.add('bump');
+    }
+    prevColumnCounts[statusKey] = nextVal;
+  });
+
+  if (clearFinishedBtn) {
+    clearFinishedBtn.disabled = (counts.finalizado || 0) === 0;
+  }
+}
+
 function renderTasks() {
   const lists = {
     pendiente: document.getElementById('list-pendiente'),
@@ -734,13 +921,23 @@ function renderTasks() {
 
   Object.values(lists).forEach(list => list.innerHTML = '');
 
-  const filteredTasks = currentFilter === 'ALL'
-    ? tasks
-    : tasks.filter(t => t.job === currentFilter);
+  const filteredTasks = (currentFilter === 'ALL'
+    ? [...tasks]
+    : tasks.filter(t => t.job === currentFilter)
+  ).sort((a, b) => normalizeStars(b.stars) - normalizeStars(a.stars));
 
-  filteredTasks.forEach(task => {
+  const counts = { pendiente: 0, proceso: 0, finalizado: 0 };
+
+  filteredTasks.forEach((task) => {
+    const colKey = lists[task.status] ? task.status : 'pendiente';
+    const cardIndex = counts[colKey];
+    counts[colKey] += 1;
+
+    const starsLevel = normalizeStars(task.stars);
+    const isHighlighted = highlightedTaskId === task.id;
     const card = document.createElement('div');
-    card.className = `card ${task.type.toLowerCase()}`;
+    card.className = `card ${task.type.toLowerCase()} stars-${starsLevel} card-enter${isHighlighted ? ' card-highlight' : ''}`;
+    card.style.setProperty('--card-index', String(cardIndex));
 
     const badgeIcon = task.type === 'Pago'
       ? '<i class="bi bi-cash-coin"></i>'
@@ -771,10 +968,14 @@ function renderTasks() {
     card.innerHTML = `
       <div class="card-header">
         <span>${task.job}</span>
-        <span class="badge ${task.type.toLowerCase()}">${badgeIcon} ${task.type}</span>
+        <div class="card-meta-badges">
+          ${getStarsHtml(task.id, starsLevel)}
+          <span class="badge ${task.type.toLowerCase()}">${badgeIcon} ${task.type}</span>
+        </div>
       </div>
       <div class="card-title">${task.title}</div>
       ${task.amount !== null && task.amount !== undefined ? `<div class="card-amount"><i class="bi bi-wallet2"></i> Monto: $${Number(task.amount).toFixed(2)}</div>` : ''}
+      ${getTaskAgeBadge(task)}
       <div class="card-actions">
         <div>${moveButtons}</div>
         <button class="btn-delete" title="Eliminar pendiente" onclick="deleteTask(${task.id})">
@@ -783,8 +984,14 @@ function renderTasks() {
       </div>
     `;
 
-    lists[task.status].appendChild(card);
+    lists[colKey].appendChild(card);
   });
+
+  if (highlightedTaskId !== null) {
+    highlightedTaskId = null;
+  }
+
+  updateColumnCounters(counts);
 
   // Estados vacíos por columna
   const emptyConfig = {

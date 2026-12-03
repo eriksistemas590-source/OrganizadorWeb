@@ -90,7 +90,7 @@
           <span class="profile-pill" id="profilePill">
             <i class="bi bi-person-circle"></i> Perfil
           </span>
-          <!-- NUEVA PÍLDORA DE ESTADO Y CONEXIÓN -->
+          <!-- PÍLDORA DE ESTADO Y CONEXIÓN -->
           <span class="sync-status" id="syncStatusBar" role="status" aria-live="polite">
             <span class="sync-dot"></span>
             <span id="syncStatusText">Listo</span>
@@ -115,12 +115,14 @@
         </button>
 
         <div class="accordion-body" id="jobsAccordionBody">
-          <div class="job-manager">
-            <input type="text" id="newJobInput" placeholder="Nuevo trabajo o proyecto...">
-            <button id="addJobBtn" class="btn-compact"><i class="bi bi-plus-lg"></i> Crear</button>
-          </div>
+          <div>
+            <div class="job-manager">
+              <input type="text" id="newJobInput" placeholder="Nuevo trabajo o proyecto...">
+              <button id="addJobBtn" class="btn-compact"><i class="bi bi-plus-lg"></i> Crear</button>
+            </div>
 
-          <nav class="tabs" id="jobTabs"></nav>
+            <nav class="tabs" id="jobTabs"></nav>
+          </div>
         </div>
       </div>
 
@@ -134,21 +136,28 @@
         </button>
 
         <div class="accordion-body open" id="taskAccordionBody">
-          <div class="task-creator">
-            <select id="taskJobSelect" required></select>
-            <input type="text" id="taskTitle" placeholder="¿Qué hay que hacer o pagar?" required>
+          <div>
+            <div class="task-creator">
+              <select id="taskJobSelect" required></select>
+              <input type="text" id="taskTitle" placeholder="¿Qué hay que hacer o pagar?" required>
 
-            <div class="form-row-split">
-              <select id="taskType">
-                <option value="Actividad">Actividad</option>
-                <option value="Pago">Pago</option>
-              </select>
-              <input type="number" id="taskAmount" placeholder="Monto $ (opc.)" step="0.01">
+              <div class="form-row-split">
+                <select id="taskType">
+                  <option value="Actividad">Actividad</option>
+                  <option value="Pago">Pago</option>
+                </select>
+                <select id="taskStars" aria-label="Nivel de importancia">
+                  <option value="1">★☆☆ Menos importante</option>
+                  <option value="2" selected>★★☆ Medio importante</option>
+                  <option value="3">★★★ Urgente</option>
+                </select>
+                <input type="number" id="taskAmount" placeholder="Monto $ (opc.)" step="0.01">
+              </div>
+
+              <button id="addTaskBtn" class="btn-submit-main">
+                <i class="bi bi-plus-circle-fill"></i> Guardar Pendiente
+              </button>
             </div>
-
-            <button id="addTaskBtn" class="btn-submit-main">
-              <i class="bi bi-plus-circle-fill"></i> Guardar Pendiente
-            </button>
           </div>
         </div>
       </div>
@@ -162,17 +171,26 @@
 
     <main class="board">
       <div class="column" data-status="pendiente">
-        <h2><i class="bi bi-hourglass-split col-icon-pendiente"></i> Pendiente</h2>
+        <div class="column-header">
+          <h2><i class="bi bi-hourglass-split col-icon-pendiente"></i> Pendiente <span class="col-count" id="count-pendiente">0</span></h2>
+        </div>
         <div class="task-list" id="list-pendiente"></div>
       </div>
 
       <div class="column" data-status="proceso">
-        <h2><i class="bi bi-gear-wide-connected col-icon-proceso"></i> En Proceso</h2>
+        <div class="column-header">
+          <h2><i class="bi bi-gear-wide-connected col-icon-proceso"></i> En Proceso <span class="col-count" id="count-proceso">0</span></h2>
+        </div>
         <div class="task-list" id="list-proceso"></div>
       </div>
 
       <div class="column" data-status="finalizado">
-        <h2><i class="bi bi-patch-check-fill col-icon-finalizado"></i> Finalizado</h2>
+        <div class="column-header">
+          <h2><i class="bi bi-patch-check-fill col-icon-finalizado"></i> Finalizado <span class="col-count" id="count-finalizado">0</span></h2>
+          <button type="button" id="clearFinishedBtn" class="btn-clear-finished" title="Limpiar finalizados de la vista actual">
+            <i class="bi bi-trash3"></i> <span>Limpiar</span>
+          </button>
+        </div>
         <div class="task-list" id="list-finalizado"></div>
       </div>
     </main>

@@ -1014,3 +1014,207 @@ button:disabled {
   margin: 0 0 14px;
   font-size: 14px;
 }
+
+.stars-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.2;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.stars-badge .star-on {
+  color: #f59e0b;
+}
+
+.stars-badge .star-off {
+  color: #cbd5e1;
+}
+
+.stars-badge.stars-3 {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.stars-badge.stars-3 .star-on {
+  color: #dc2626;
+}
+
+.card.stars-3 {
+  border-left: 4px solid #dc2626;
+}
+
+.card.stars-2 {
+  border-left: 4px solid #f59e0b;
+}
+
+.card.stars-1 {
+  border-left: 4px solid #94a3b8;
+}
+
+.card-meta-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Acordeón fluido con grid-template-rows */
+.accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+.accordion-body > * {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.accordion-body.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.accordion-chevron {
+  transition: transform 0.25s ease;
+}
+
+.accordion-toggle.open .accordion-chevron {
+  transform: rotate(180deg);
+}
+
+/* Cabecera de columna, contador y botón limpiar finalizados */
+.column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.col-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #1e293b;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.col-count.bump {
+  transform: scale(1.22);
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.btn-clear-finished {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.15s ease;
+}
+
+.btn-clear-finished:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.btn-clear-finished:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.btn-clear-finished:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Entrada escalonada y destello al actualizar */
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardPulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45);
+  }
+  45% {
+    transform: scale(1.015);
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+.card.card-enter {
+  animation: cardEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(min(var(--card-index, 0), 8) * 35ms);
+}
+
+.card.card-highlight {
+  animation: cardPulse 0.55s ease;
+}
+
+/* Etiqueta discreta de antigüedad en tarjetas abiertas */
+.card-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 6px;
+}
+
+.card-age.is-stale {
+  color: #b45309;
+}
+
+.card-age.is-old {
+  color: #b91c1c;
+}
+
+/* Estado de carga en botones de acción */
+button.is-busy {
+  opacity: 0.72;
+  cursor: wait !important;
+  pointer-events: none;
+}
+
+@keyframes spinIcon {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bi-spin {
+  display: inline-block;
+  animation: spinIcon 0.75s linear infinite;
+}
