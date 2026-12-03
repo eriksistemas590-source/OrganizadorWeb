@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control de Pendientes</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- PANTALLA DE INICIO DE SESIÓN Y REGISTRO -->
+  <div class="login-screen" id="loginScreen">
+    <div class="login-card">
+      <div class="login-icon">
+        <i class="bi bi-list-check"></i>
+      </div>
+
+      <div class="auth-switch">
+        <button type="button" id="tabLoginBtn" class="auth-tab active">Iniciar Sesión</button>
+        <button type="button" id="tabRegisterBtn" class="auth-tab">Registrarse</button>
+      </div>
+
+      <!-- FORMULARIO DE INICIO DE SESIÓN -->
+      <form id="loginForm" class="auth-form">
+        <h2>Bienvenido de nuevo</h2>
+        <p class="login-subtitle">Accede a tus perfiles y pendientes</p>
+
+        <div class="login-field">
+          <label for="loginUser">Usuario</label>
+          <input type="text" id="loginUser" placeholder="Tu usuario" autocomplete="username" required>
+        </div>
+
+        <div class="login-field">
+          <label for="loginPass">Contraseña</label>
+          <input type="password" id="loginPass" placeholder="Tu contraseña" autocomplete="current-password" required>
+        </div>
+
+        <button type="submit" id="loginSubmitBtn" class="btn-submit-main">
+          <i class="bi bi-box-arrow-in-right"></i> Entrar
+        </button>
+      </form>
+
+      <!-- FORMULARIO DE REGISTRO -->
+      <form id="registerForm" class="auth-form" style="display: none;">
+        <h2>Crear Perfil</h2>
+        <p class="login-subtitle">Regístrate para guardar tus pendientes en la nube</p>
+
+        <div class="login-field">
+          <label for="regName">Nombre o apodo (opcional)</label>
+          <input type="text" id="regName" placeholder="Ej. Gerencia o Carlos" autocomplete="name">
+        </div>
+
+        <div class="login-field">
+          <label for="regUser">Usuario</label>
+          <input type="text" id="regUser" placeholder="Elige un usuario (mín. 3 letras)" autocomplete="username" required>
+        </div>
+
+        <div class="login-field">
+          <label for="regPass">Contraseña</label>
+          <input type="password" id="regPass" placeholder="Crea una contraseña (mín. 4)" autocomplete="new-password" required>
+        </div>
+
+        <button type="submit" id="registerSubmitBtn" class="btn-submit-main">
+          <i class="bi bi-person-plus-fill"></i> Crear Cuenta
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- APLICACIÓN PRINCIPAL (OCULTA HASTA INICIAR SESIÓN) -->
+  <div id="appContainer" style="display: none;">
+    <header class="top-bar">
+      <div class="title-group">
+        <h1><i class="bi bi-list-check"></i> Control de Pendientes</h1>
+        <div class="meta-pills">
+          <button type="button" class="active-filter-badge" id="activeFilterBadge" title="Toca para cambiar filtro">
+            <i class="bi bi-funnel-fill"></i> Vista: Todos
+          </button>
+          <span class="profile-pill" id="profilePill">
+            <i class="bi bi-person-circle"></i> Perfil
+          </span>
+        </div>
+      </div>
+      <button id="menuToggleBtn" class="hamburger-btn" aria-label="Abrir opciones" aria-expanded="false">
+        <i class="bi bi-list"></i> <span>Opciones</span>
+      </button>
+    </header>
+
+    <!-- PANEL DESPLEGABLE -->
+    <section class="controls-drawer" id="controlsDrawer">
+      <!-- DESPLEGABLE 1: TRABAJOS (OCULTO POR DEFECTO) -->
+      <div class="drawer-block">
+        <button type="button" class="accordion-toggle" id="toggleJobsAccordion" aria-expanded="false">
+          <span class="section-label"><i class="bi bi-briefcase-fill"></i> Trabajos</span>
+          <span class="accordion-right">
+            <span class="section-hint">Toca para abrir</span>
+            <i class="bi bi-chevron-down accordion-chevron"></i>
+          </span>
+        </button>
+
+        <div class="accordion-body" id="jobsAccordionBody">
+          <div class="job-manager">
+            <input type="text" id="newJobInput" placeholder="Nuevo trabajo o proyecto...">
+            <button id="addJobBtn" class="btn-compact"><i class="bi bi-plus-lg"></i> Crear</button>
+          </div>
+
+          <nav class="tabs" id="jobTabs"></nav>
+        </div>
+      </div>
+
+      <!-- DESPLEGABLE 2: AGREGAR PENDIENTE (ABIERTO POR DEFECTO) -->
+      <div class="drawer-block">
+        <button type="button" class="accordion-toggle open" id="toggleTaskAccordion" aria-expanded="true">
+          <span class="section-label"><i class="bi bi-stars"></i> Agregar Pendiente</span>
+          <span class="accordion-right">
+            <i class="bi bi-chevron-down accordion-chevron"></i>
+          </span>
+        </button>
+
+        <div class="accordion-body open" id="taskAccordionBody">
+          <div class="task-creator">
+            <select id="taskJobSelect" required></select>
+            <input type="text" id="taskTitle" placeholder="¿Qué hay que hacer o pagar?" required>
+
+            <div class="form-row-split">
+              <select id="taskType">
+                <option value="Actividad">Actividad</option>
+                <option value="Pago">Pago</option>
+              </select>
+              <input type="number" id="taskAmount" placeholder="Monto $ (opc.)" step="0.01">
+            </div>
+
+            <button id="addTaskBtn" class="btn-submit-main">
+              <i class="bi bi-plus-circle-fill"></i> Guardar Pendiente
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-footer">
+        <button id="logoutBtn" class="btn-logout">
+          <i class="bi bi-box-arrow-left"></i> Cerrar Sesión
+        </button>
+      </div>
+    </section>
+
+    <main class="board">
+      <div class="column" data-status="pendiente">
+        <h2><i class="bi bi-hourglass-split col-icon-pendiente"></i> Pendiente</h2>
+        <div class="task-list" id="list-pendiente"></div>
+      </div>
+
+      <div class="column" data-status="proceso">
+        <h2><i class="bi bi-gear-wide-connected col-icon-proceso"></i> En Proceso</h2>
+        <div class="task-list" id="list-proceso"></div>
+      </div>
+
+      <div class="column" data-status="finalizado">
+        <h2><i class="bi bi-patch-check-fill col-icon-finalizado"></i> Finalizado</h2>
+        <div class="task-list" id="list-finalizado"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL PERSONALIZADO -->
+  <div class="modal-overlay" id="customModal">
+    <div class="modal-box">
+      <h3 id="modalTitle">Título</h3>
+      <p id="modalMessage">Mensaje</p>
+      <input type="text" id="modalInput" class="modal-input" style="display: none;">
+      <div class="modal-buttons">
+        <button id="modalCancelBtn" class="btn-secondary">
+          <i class="bi bi-x-lg"></i> Cancelar
+        </button>
+        <button id="modalConfirmBtn" class="btn-primary">
+          <i class="bi bi-check-lg"></i> Aceptar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTENEDOR DE NOTIFICACIONES TOAST -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
