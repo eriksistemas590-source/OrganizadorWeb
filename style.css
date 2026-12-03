@@ -267,6 +267,38 @@ body {
   display: flex;
 }
 
+.password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.password-wrapper input {
+  width: 100%;
+  padding-right: 42px;
+}
+
+.toggle-pass-btn {
+  position: absolute;
+  right: 4px;
+  background: transparent;
+  color: #64748b;
+  border: none;
+  min-height: 34px;
+  width: 34px;
+  padding: 0;
+  font-size: 16px;
+  border-radius: 8px;
+}
+
+.toggle-pass-btn:hover,
+.toggle-pass-btn:active {
+  background: #f1f5f9;
+  color: #0f172a;
+  transform: none;
+}
+
 /* ================= PANEL DESPLEGABLE REDISEÑADO ================= */
 .controls-drawer {
   display: none;

@@ -194,6 +194,31 @@ async function refreshAllData() {
   }
 }
 
+document.querySelectorAll('.toggle-pass-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.dataset.target);
+    if (!input) return;
+
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+
+    const icon = btn.querySelector('i');
+    if (icon) {
+      icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+    }
+    btn.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+  });
+});
+
+function resetPasswordVisibility() {
+  document.querySelectorAll('.toggle-pass-btn').forEach((btn) => {
+    const input = document.getElementById(btn.dataset.target);
+    if (input) input.type = 'password';
+    const icon = btn.querySelector('i');
+    if (icon) icon.className = 'bi bi-eye';
+  });
+}
+
 // ================= ACORDEONES Y MENÚ HAMBURGUESA =================
 
 function setAccordionState(btn, body, isOpen) {
