@@ -1,4 +1,5 @@
 const API_URL = typeof CONFIG !== 'undefined' ? CONFIG.API_URL : '';
+const CACHE_PREFIX = 'organizador_kanban_cache_v1_';
 
 let currentUser = JSON.parse(sessionStorage.getItem('currentUser')) || null;
 let jobs = [];
@@ -25,6 +26,8 @@ const registerSubmitBtn = document.getElementById('registerSubmitBtn');
 const appContainer = document.getElementById('appContainer');
 const profilePill = document.getElementById('profilePill');
 const logoutBtn = document.getElementById('logoutBtn');
+const syncStatusBar = document.getElementById('syncStatusBar');
+const syncStatusText = document.getElementById('syncStatusText');
 
 // Referencias Menú, Acordeones & Controles
 const menuToggleBtn = document.getElementById('menuToggleBtn');
@@ -54,11 +57,109 @@ const modalCancelBtn = document.getElementById('modalCancelBtn');
 const modalConfirmBtn = document.getElementById('modalConfirmBtn');
 const toastContainer = document.getElementById('toastContainer');
 
+// ================= CACHÉ LOCAL Y ESTADO DE SINCRONIZACIÓN =================
+
+function getUserCacheKey(usuario) {
+  return `${CACHE_PREFIX}${String(usuario || 'default').toLowerCase()}`;
+}
+
+function saveUserCache() {
+  if (!currentUser || !currentUser.usuario) return;
+  try {
+    localStorage.setItem(
+      getUserCacheKey(currentUser.usuario),
+      JSON.stringify({
+        updatedAt: Date.now(),
+        jobs,
+        tasks
+      })
+    );
+  } catch (err) {
+    // Si localStorage está bloqueado o lleno, continuamos sin interrumpir
+  }
+}
+
+function loadUserCache(usuario) {
+  if (!usuario) return null;
+  try {
+    const raw = localStorage.getItem(getUserCacheKey(usuario));
+    return raw ? JSON.parse(raw) : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function setSyncStatus(state, customText) {
+  if (!syncStatusBar || !syncStatusText) return;
+
+  syncStatusBar.classList.remove('is-syncing', 'is-saved', 'is-offline');
+
+  if (!navigator.onLine) {
+    syncStatusBar.classList.add('is-offline');
+    syncStatusText.textContent = customText || 'Sin conexión';
+    return;
+  }
+
+  if (state === 'syncing') {
+    syncStatusBar.classList.add('is-syncing');
+    syncStatusText.textContent = customText || 'Sincronizando...';
+  } else if (state === 'saved') {
+    syncStatusBar.classList.add('is-saved');
+    syncStatusText.textContent = customText || 'Guardado';
+  } else if (state === 'offline') {
+    syncStatusBar.classList.add('is-offline');
+    syncStatusText.textContent = customText || 'Sin conexión';
+  } else {
+    syncStatusText.textContent = customText || 'Listo';
+  }
+}
+
+window.addEventListener('online', () => {
+  setSyncStatus('saved', 'Conexión restablecida');
+  if (currentUser) refreshAllData();
+});
+
+window.addEventListener('offline', () => {
+  setSyncStatus('offline', 'Sin conexión');
+});
+
+function renderBoardSkeletons(cardsPerColumn = 2) {
+  const listIds = ['list-pendiente', 'list-proceso', 'list-finalizado'];
+  listIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = `
+      <div class="skeleton-list" aria-label="Cargando pendientes">
+        ${Array.from({ length: cardsPerColumn }, () => '<div class="skeleton-card"></div>').join('')}
+      </div>
+    `;
+  });
+}
+
+function openQuickAddTask() {
+  toggleMenu(true);
+  setAccordionState(toggleJobsAccordion, jobsAccordionBody, false);
+  setAccordionState(toggleTaskAccordion, taskAccordionBody, true);
+  setTimeout(() => {
+    if (jobs.length === 0) {
+      setAccordionState(toggleJobsAccordion, jobsAccordionBody, true);
+      newJobInput.focus();
+    } else {
+      taskTitle.focus();
+    }
+  }, 80);
+}
+
 // ================= API GOOGLE SHEETS =================
 
 async function apiRequest(payload) {
   if (!API_URL || API_URL.includes('TU_ID_AQUI')) {
     throw new Error('Configura primero tu URL en config.js');
+  }
+
+  if (!navigator.onLine) {
+    setSyncStatus('offline', 'Sin conexión');
+    throw new Error('Sin conexión a internet');
   }
 
   const res = await fetch(API_URL, {
@@ -82,6 +183,7 @@ function switchAuthMode(mode) {
   tabRegisterBtn.classList.toggle('active', !isLogin);
   loginForm.style.display = isLogin ? 'flex' : 'none';
   registerForm.style.display = isLogin ? 'none' : 'flex';
+  resetPasswordVisibility();
 }
 
 tabLoginBtn.addEventListener('click', () => switchAuthMode('login'));
@@ -109,6 +211,7 @@ loginForm.addEventListener('submit', async (e) => {
     currentUser = data.perfil;
     sessionStorage.setItem('currentUser', JSON.stringify(currentUser));
     loginPass.value = '';
+    resetPasswordVisibility();
     await showApp();
     showToast(`Bienvenido, ${currentUser.nombre}`, 'success');
   } catch (err) {
@@ -162,6 +265,7 @@ logoutBtn.addEventListener('click', () => {
   tasks = [];
   currentFilter = 'ALL';
   sessionStorage.removeItem('currentUser');
+  resetPasswordVisibility();
   toggleMenu(false);
   appContainer.style.display = 'none';
   loginScreen.style.display = 'flex';
@@ -177,6 +281,22 @@ async function showApp() {
 }
 
 async function refreshAllData() {
+  const cached = loadUserCache(currentUser.usuario);
+
+  if (cached) {
+    jobs = Array.isArray(cached.jobs) ? cached.jobs : [];
+    tasks = Array.isArray(cached.tasks) ? cached.tasks : [];
+    if (currentFilter !== 'ALL' && !jobs.includes(currentFilter)) {
+      currentFilter = 'ALL';
+    }
+    renderJobs();
+    renderTasks();
+  } else {
+    renderBoardSkeletons(2);
+  }
+
+  setSyncStatus('syncing', 'Sincronizando...');
+
   try {
     const data = await apiRequest({
       action: 'getAll',
@@ -187,9 +307,20 @@ async function refreshAllData() {
     if (currentFilter !== 'ALL' && !jobs.includes(currentFilter)) {
       currentFilter = 'ALL';
     }
+    saveUserCache();
     renderJobs();
     renderTasks();
+    setSyncStatus('saved', 'Guardado');
   } catch (err) {
+    if (!navigator.onLine) {
+      setSyncStatus('offline', cached ? 'Sin conexión (caché)' : 'Sin conexión');
+    } else {
+      setSyncStatus('offline', 'Error al sincronizar');
+    }
+    if (!cached) {
+      renderJobs();
+      renderTasks();
+    }
     showToast(err.message, 'error');
   }
 }
@@ -412,6 +543,7 @@ addJobBtn.addEventListener('click', async () => {
   if (!name) return showToast('Escribe el nombre del trabajo', 'error');
   if (jobs.includes(name)) return showToast('Ese trabajo ya existe', 'error');
 
+  setSyncStatus('syncing', 'Sincronizando...');
   try {
     await apiRequest({
       action: 'addJob',
@@ -420,9 +552,13 @@ addJobBtn.addEventListener('click', async () => {
     });
     jobs.push(name);
     newJobInput.value = '';
+    saveUserCache();
     renderJobs();
+    renderTasks();
+    setSyncStatus('saved', 'Guardado');
     showToast(`Trabajo "${name}" guardado`, 'success');
   } catch (err) {
+    setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
     showToast(err.message, 'error');
   }
 });
@@ -444,6 +580,7 @@ async function editJob(index) {
     return showToast('Ya existe un trabajo con ese nombre', 'error');
   }
 
+  setSyncStatus('syncing', 'Sincronizando...');
   try {
     await apiRequest({
       action: 'editJob',
@@ -454,10 +591,13 @@ async function editJob(index) {
     jobs[index] = trimmed;
     tasks.forEach(t => { if (t.job === oldName) t.job = trimmed; });
     if (currentFilter === oldName) currentFilter = trimmed;
+    saveUserCache();
     renderJobs();
     renderTasks();
+    setSyncStatus('saved', 'Guardado');
     showToast('Nombre actualizado', 'success');
   } catch (err) {
+    setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
     showToast(err.message, 'error');
   }
 }
@@ -473,6 +613,7 @@ async function deleteJob(index) {
 
   if (!confirmDelete) return;
 
+  setSyncStatus('syncing', 'Sincronizando...');
   try {
     await apiRequest({
       action: 'deleteJob',
@@ -482,10 +623,13 @@ async function deleteJob(index) {
     jobs.splice(index, 1);
     tasks = tasks.filter(t => t.job !== jobName);
     if (currentFilter === jobName) currentFilter = 'ALL';
+    saveUserCache();
     renderJobs();
     renderTasks();
+    setSyncStatus('saved', 'Guardado');
     showToast(`"${jobName}" eliminado`, 'info');
   } catch (err) {
+    setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
     showToast(err.message, 'error');
   }
 }
@@ -506,6 +650,7 @@ addTaskBtn.addEventListener('click', async () => {
     status: 'pendiente'
   };
 
+  setSyncStatus('syncing', 'Sincronizando...');
   try {
     await apiRequest({
       action: 'addTask',
@@ -515,10 +660,13 @@ addTaskBtn.addEventListener('click', async () => {
     tasks.push(newTask);
     taskTitle.value = '';
     taskAmount.value = '';
+    saveUserCache();
     renderTasks();
     toggleMenu(false);
+    setSyncStatus('saved', 'Guardado');
     showToast('Pendiente guardado', 'success');
   } catch (err) {
+    setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
     showToast(err.message, 'error');
   }
 });
@@ -530,6 +678,7 @@ async function moveTask(id, newStatus) {
   const prevStatus = task.status;
   task.status = newStatus;
   renderTasks();
+  setSyncStatus('syncing', 'Sincronizando...');
 
   try {
     await apiRequest({
@@ -538,9 +687,12 @@ async function moveTask(id, newStatus) {
       id,
       status: newStatus
     });
+    saveUserCache();
+    setSyncStatus('saved', 'Guardado');
   } catch (err) {
     task.status = prevStatus;
     renderTasks();
+    setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
     showToast(err.message, 'error');
   }
 }
@@ -555,6 +707,7 @@ async function deleteTask(id) {
 
   if (!confirmDelete) return;
 
+  setSyncStatus('syncing', 'Sincronizando...');
   try {
     await apiRequest({
       action: 'deleteTask',
@@ -562,9 +715,12 @@ async function deleteTask(id) {
       id
     });
     tasks = tasks.filter(t => t.id !== id);
+    saveUserCache();
     renderTasks();
+    setSyncStatus('saved', 'Guardado');
     showToast('Pendiente eliminado', 'info');
   } catch (err) {
+    setSyncStatus('offline', navigator.onLine ? 'Error al guardar' : 'Sin conexión');
     showToast(err.message, 'error');
   }
 }
@@ -628,6 +784,45 @@ function renderTasks() {
     `;
 
     lists[task.status].appendChild(card);
+  });
+
+  // Estados vacíos por columna
+  const emptyConfig = {
+    pendiente: {
+      icon: 'bi-inbox',
+      title: jobs.length === 0 ? 'Crea tu primer trabajo' : 'Sin pendientes nuevos',
+      text: jobs.length === 0
+        ? 'Abre Opciones > Trabajos para registrar un proyecto.'
+        : 'Todo está al día en esta columna.',
+      showAction: true,
+      actionLabel: jobs.length === 0 ? 'Crear trabajo' : 'Agregar pendiente'
+    },
+    proceso: {
+      icon: 'bi-gear',
+      title: 'Nada en proceso',
+      text: 'Mueve un pendiente aquí cuando empieces a trabajarlo.',
+      showAction: false
+    },
+    finalizado: {
+      icon: 'bi-check2-circle',
+      title: 'Aún sin finalizados',
+      text: 'Aquí aparecerán tus pendientes completados.',
+      showAction: false
+    }
+  };
+
+  Object.entries(lists).forEach(([statusKey, listEl]) => {
+    if (listEl && listEl.children.length === 0) {
+      const cfg = emptyConfig[statusKey];
+      listEl.innerHTML = `
+        <div class="empty-state">
+          <i class="bi ${cfg.icon}"></i>
+          <h3>${cfg.title}</h3>
+          <p>${cfg.text}</p>
+          ${cfg.showAction ? `<button type="button" class="btn-compact" onclick="openQuickAddTask()"><i class="bi bi-plus-lg"></i> ${cfg.actionLabel}</button>` : ''}
+        </div>
+      `;
+    }
   });
 }
 
